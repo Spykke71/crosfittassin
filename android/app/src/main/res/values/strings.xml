@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">CrossFit Tassin</string>
+    <string name="title_activity_main">CrossFit Tassin</string>
+    <string name="package_name">fr.kinetassin.crossfit</string>
+    <string name="custom_url_scheme">fr.kinetassin.crossfit</string>
+</resources>
