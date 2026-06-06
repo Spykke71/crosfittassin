@@ -1,8 +1,6 @@
 import { getDocs, collection } from "firebase/firestore";
+import { getFunctions, httpsCallable } from "firebase/functions";
 import { db } from "../firebase";
-
-// URL de la Firebase Function
-const FUNCTION_URL = "https://generatewod-guxaxepc2q-uc.a.run.app";
 
 // Récupère le matériel disponible depuis Firestore
 async function fetchEquipment() {
@@ -56,21 +54,13 @@ ${equipmentList}
 Réponds uniquement avec le contenu structuré. Liste uniquement les exercices, les charges, les répétitions et les durées. Ne donne aucune explication sur l'exécution des mouvements.`;
 }
 
-// Appel à la Firebase Function
+// Appel sécurisé via Firebase httpsCallable
 async function callFunction(systemPrompt, userMessage) {
-  const response = await fetch(FUNCTION_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ systemPrompt, userMessage }),
-  });
+  const functions = getFunctions(undefined, "us-central1");
+  const generateWOD = httpsCallable(functions, "generateWOD");
 
-  if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.error || "Erreur serveur");
-  }
-
-  const data = await response.json();
-  return data.content;
+  const result = await generateWOD({ systemPrompt, userMessage });
+  return result.data.content;
 }
 
 // Génère un nouveau WOD
