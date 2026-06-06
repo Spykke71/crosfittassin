@@ -1,6 +1,9 @@
 import { getDocs, collection } from "firebase/firestore";
 import { db } from "../firebase";
 
+// URL de la Firebase Function
+const FUNCTION_URL = "https://generatewod-guxaxepc2q-uc.a.run.app";
+
 // Récupère le matériel disponible depuis Firestore
 async function fetchEquipment() {
   const snapshot = await getDocs(collection(db, "equipment"));
@@ -17,7 +20,6 @@ function buildSystemPrompt(type, equipment) {
       ? `Matériel disponible : ${equipment.join(", ")}.`
       : "Aucun matériel spécifique disponible (bodyweight uniquement).";
 
-  // Contraintes et structure spécifiques à chaque type
   const typeBlock =
     type === "Hyrox"
       ? `C'est une séance HYROX.
@@ -51,71 +53,38 @@ ${typeBlock}
 
 ${equipmentList}
 
-Réponds uniquement avec le contenu structuré. Liste uniquement les exercices et les répétitions. Maximum 75 mots.`;
+Réponds uniquement avec le contenu structuré. Liste uniquement les exercices, les charges, les répétitions et les durées. Ne donne aucune explication sur l'exécution des mouvements.`;
+}
+
+// Appel à la Firebase Function
+async function callFunction(systemPrompt, userMessage) {
+  const response = await fetch(FUNCTION_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ systemPrompt, userMessage }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json();
+    throw new Error(error.error || "Erreur serveur");
+  }
+
+  const data = await response.json();
+  return data.content;
 }
 
 // Génère un nouveau WOD
 export async function generateWOD(type, objectives) {
   const equipment = await fetchEquipment();
   const systemPrompt = buildSystemPrompt(type, equipment);
-
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": import.meta.env.VITE_ANTHROPIC_API_KEY,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-5",
-      max_tokens: 300,
-      system: systemPrompt,
-      messages: [
-        {
-          role: "user",
-          content: `Génère une séance complète avec ces objectifs : ${objectives}`,
-        },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-  const errorBody = await response.json();
-  console.error("Détail erreur API:", errorBody);
-  throw new Error(`Erreur API : ${response.status}`);
-}
-  const data = await response.json();
-  return data.content[0].text;
+  const userMessage = `Génère une séance complète avec ces objectifs : ${objectives}`;
+  return callFunction(systemPrompt, userMessage);
 }
 
 // Améliore un WOD existant
 export async function improveWOD(type, existingWOD, instructions) {
   const equipment = await fetchEquipment();
   const systemPrompt = buildSystemPrompt(type, equipment);
-
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": import.meta.env.VITE_ANTHROPIC_API_KEY,
-      "anthropic-version": "2023-06-01",
-      "anthropic-dangerous-direct-browser-access": "true",
-    },
-    body: JSON.stringify({
-      model: "claude-sonnet-4-5",
-      max_tokens: 300,
-      system: systemPrompt,
-      messages: [
-        {
-          role: "user",
-          content: `Voici le WOD existant :\n\n${existingWOD}\n\nInstructions d'amélioration : ${instructions}\n\nRetourne la séance complète améliorée en respectant la même structure. Ne liste que les exercies à réaliser, pas la manière de les exécuter. Maximum 75 mots`,
-        },
-      ],
-    }),
-  });
-
-  if (!response.ok) throw new Error(`Erreur API : ${response.status}`);
-  const data = await response.json();
-  return data.content[0].text;
+  const userMessage = `Voici le WOD existant :\n\n${existingWOD}\n\nInstructions d'amélioration : ${instructions}\n\nRetourne la séance complète améliorée en respectant la même structure.`;
+  return callFunction(systemPrompt, userMessage);
 }
